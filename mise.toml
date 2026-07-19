@@ -1,0 +1,42 @@
+[tools]
+rust = "1.97.1"
+
+[tasks.build]
+description = "Build release binary"
+run = "cargo build --release"
+
+[tasks.build-headless]
+description = "Build release binary without GUI"
+run = "cargo build --release --no-default-features"
+
+[tasks.check]
+description = "Run cargo check"
+run = "cargo check"
+
+[tasks.clippy]
+description = "Run clippy lints"
+run = "cargo clippy -- -D warnings"
+
+[tasks.fmt]
+description = "Format code"
+run = "cargo fmt"
+
+[tasks.fmt-check]
+description = "Check code formatting"
+run = "cargo fmt -- --check"
+
+[tasks.test]
+description = "Run tests"
+run = "cargo test"
+
+[tasks.sync]
+description = "Run sync (dry-run)"
+run = "cargo run -- sync --dry-run"
+
+[tasks.gui]
+description = "Launch GUI"
+run = "cargo run -- gui"
+
+[tasks.clean]
+description = "Clean build artifacts"
+run = "cargo clean"
