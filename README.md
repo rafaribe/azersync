@@ -1,18 +1,35 @@
 # ⚔ AzerSync
 
-Sync your World of Warcraft installation between drives and backup to S3-compatible storage.
+Sync your World of Warcraft installation between drives and perform incremental backups to S3-compatible storage.
 
-Built with Rust. Cross-platform (Linux + Windows). Simple [iced](https://github.com/iced-rs/iced) GUI inspired by [ajour](https://github.com/ajour/ajour).
+Built with Rust. Cross-platform (Linux + Windows).
 
 ## Features
 
 - **Rsync-style sync** — copies only changed files (compared by modification time and size)
-- **S3 backups** — zstd-compressed tar archives uploaded to any S3-compatible storage (AWS, Garage, MinIO)
-- **Cron scheduling** — daemon mode with configurable backup schedule
-- **GUI** — dark-themed iced interface with sync/backup buttons and scrollable log
-- **CLI** — full command-line interface for scripting and headless use
+- **Incremental backups** — only uploads files that changed since the last backup (like CloudNativePG's WAL archiving approach)
+- **Full base backups** — on-demand with `--full` flag
+- **Progress bar** — real-time upload progress with multipart support
+- **Cron scheduling** — daemon mode with configurable schedule
+- **Windows Task Scheduler** — built-in `install-task` command
+- **S3-compatible** — works with AWS S3, Garage, MinIO, or any S3 endpoint
 - **Config** — YAML configuration with environment variable overrides
-- **Custom endpoints** — supports self-hosted S3 (Garage, MinIO) with static credentials
+
+## How incremental backups work
+
+AzerSync follows a strategy similar to [CloudNativePG](https://cloudnative-pg.io/)'s backup approach:
+
+1. **First run** → performs a full base backup (all files archived as `.tar.zst`)
+2. **Subsequent runs** → compares current files against a manifest stored in S3, only uploads changed/new files
+3. **Manifest** → a `manifest.json` in your S3 prefix tracks every file's path, size, and mtime
+4. **Deletions** → tracked in separate `deletions_<timestamp>.json` files
+
+To restore: apply the base backup, then layer incrementals on top in order.
+
+To force a fresh full backup at any time:
+```bash
+azersync backup --full
+```
 
 ## Installation
 
@@ -26,18 +43,13 @@ Built with Rust. Cross-platform (Linux + Windows). Simple [iced](https://github.
 # Install toolchain via mise
 mise install
 
-# Build with GUI (default)
+# Build
 mise run build
-
-# Build without GUI (headless/server)
-mise run build-headless
 ```
 
 The binary will be at `target/release/azersync`.
 
 ## Configuration
-
-Copy the example config and edit it:
 
 ```bash
 cp azersync.example.yaml azersync.yaml
@@ -56,12 +68,12 @@ sync:
     - "GPUCache"
 
 backup:
-  bucket: "my-wow-backups"
+  bucket: "azersync"
   prefix: "backups/"
   region: "us-east-1"
-  endpoint_url: "https://s3.example.com"  # optional, for Garage/MinIO
-  access_key_id: "GKxxxxx"               # optional, for Garage/MinIO
-  secret_access_key: "xxxxx"             # optional, for Garage/MinIO
+  endpoint_url: "https://s3.example.com"  # for Garage/MinIO
+  access_key_id: "GKxxxxx"
+  secret_access_key: "xxxxx"
   directories:
     - "WTF"
     - "Interface/AddOns"
@@ -72,8 +84,6 @@ schedule:
 ```
 
 ### Environment variable overrides
-
-All config values can be overridden with environment variables:
 
 | Variable | Overrides |
 |----------|-----------|
@@ -86,84 +96,87 @@ All config values can be overridden with environment variables:
 | `AWS_REGION` | `backup.region` (fallback) |
 | `AZERSYNC_CRON` | `schedule.cron` |
 
-For AWS S3, standard `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` env vars work too.
-
 ## Usage
 
 ### CLI Commands
 
 ```bash
-# Validate your config
+# Validate config
 azersync check
 
-# Sync between drives (dry-run first to see what would change)
+# Sync between drives
 azersync sync --dry-run
 azersync sync
-azersync sync --delete  # also remove files from dest that don't exist in source
+azersync sync --delete  # remove extra files from dest
 
-# One-time backup to S3
+# Incremental backup (default)
 azersync backup
+
+# Force full base backup
+azersync backup --full
 
 # Run as daemon (cron-scheduled backups)
 azersync daemon
 
-# Launch the GUI
-azersync gui
-
 # Show next scheduled backup times
 azersync next
-azersync next -c 10  # show next 10
+azersync next -c 10
+
+# Install as Windows Scheduled Task
+azersync install-task
+azersync install-task --time 03:00
+azersync install-task --name "WoW Backup" --time 02:30
 ```
 
-### Options
+### Scheduling
 
+**Linux (cron):**
+```bash
+# Edit crontab
+crontab -e
+
+# Add (daily at 2 AM):
+0 2 * * * /path/to/azersync --config /path/to/azersync.yaml backup
 ```
--c, --config <CONFIG>  Path to config file [default: azersync.yaml]
--h, --help             Print help
--V, --version          Print version
+
+**Linux (systemd timer):**
+```bash
+azersync daemon  # runs with built-in cron scheduler
 ```
 
-### GUI
+**Windows (Task Scheduler):**
+```bash
+azersync install-task --time 02:00
+```
 
-Launch with `azersync gui`. The interface shows:
-
-- Current sync source/destination and S3 target
-- **Sync Now** — triggers an immediate sync between drives
-- **Backup Now** — creates a zstd-compressed archive and uploads to S3
-- Scrollable log view with operation details
-- Upcoming scheduled backup times
-
-### Daemon mode
-
-Run `azersync daemon` to start the scheduler. It will:
-
-1. Parse your cron expression
-2. Wait until the next scheduled time
-3. Perform a backup to S3
-4. Repeat
-
-Handles `Ctrl+C` gracefully.
+This creates a Windows Scheduled Task that runs `azersync backup` daily at the specified time.
 
 ## What gets synced
 
-By default, AzerSync syncs the entire WoW `_retail_` directory between two drives, excluding cache and log files. This keeps your:
-
-- **WTF/** — character settings, saved variables, addon configs
-- **Interface/AddOns/** — all installed addons
-- **Screenshots/** — in-game screenshots
-- **Fonts/** — custom fonts
-
-...in sync between your Windows and Linux installs.
+The entire source directory (typically `_retail_`) is synced to the destination, excluding cache/log patterns. This keeps your addons, settings, and screenshots in sync between Windows and Linux.
 
 ## What gets backed up
 
-Backups are selective — only the directories listed in `backup.directories` are archived. By default:
+Only the directories listed in `backup.directories`:
 
-- `WTF` — your UI layout, keybinds, macros, addon settings
-- `Interface/AddOns` — your addon files
-- `Screenshots` — your screenshots
+- `WTF` — character settings, saved variables, addon configs
+- `Interface/AddOns` — addon files
+- `Screenshots` — in-game screenshots
 
-Backups are compressed with **zstd** and uploaded as `.tar.zst` files with timestamps (e.g., `azersync_backup_20260719_020000.tar.zst`).
+Compressed with **zstd** as `.tar.zst` archives.
+
+## S3 bucket structure
+
+After a few backups, your bucket looks like:
+
+```
+backups/
+├── manifest.json                          # current state (updated each run)
+├── azersync_base_20260719_020000.tar.zst  # full base backup
+├── azersync_incremental_20260720_020000.tar.zst  # only changed files
+├── azersync_incremental_20260721_020000.tar.zst
+└── deletions_20260721_020000.json         # files deleted since last backup
+```
 
 ## Development
 
@@ -172,8 +185,8 @@ mise run check      # cargo check
 mise run clippy     # lint
 mise run fmt        # format
 mise run test       # run tests
-mise run sync       # dry-run sync
-mise run gui        # launch GUI in dev mode
+mise run build      # release build
+mise run clean      # clean artifacts
 ```
 
 ## License

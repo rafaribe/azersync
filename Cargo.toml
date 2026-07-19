@@ -6,8 +6,7 @@ description = "Sync WoW installations between drives and backup to S3"
 license = "MIT"
 
 [features]
-default = ["gui"]
-gui = ["iced"]
+default = []
 
 [dependencies]
 # CLI
@@ -15,6 +14,7 @@ clap = { version = "4.5", features = ["derive"] }
 
 # Config
 serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
 serde_yaml = "0.9"
 
 # Async runtime
@@ -32,9 +32,6 @@ filetime = "0.2"
 cron = "0.13"
 chrono = "0.4"
 
-# GUI (optional, for feature-gated builds)
-iced = { version = "0.13", optional = true, features = ["tokio"] }
-
 # Compression for backups
 zstd = "0.13"
 tar = "0.4"
@@ -45,6 +42,9 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 # Error handling
 anyhow = "1.0"
+
+# Progress reporting
+indicatif = "0.17"
 
 # Env var expansion in config
 shellexpand = "3.1"
