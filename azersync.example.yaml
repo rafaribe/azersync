@@ -1,0 +1,64 @@
+# AzerSync Configuration
+# ----------------------
+# All paths support environment variable expansion ($HOME, %USERPROFILE%, etc.)
+# All values can be overridden via environment variables (see below).
+
+sync:
+  # Source WoW installation directory
+  # Override: AZERSYNC_SOURCE
+  source: "/mnt/ssd/Games/World of Warcraft"
+
+  # Destination directory (second drive / backup drive)
+  # Override: AZERSYNC_DESTINATION
+  destination: "/mnt/hdd/WoW-Backup/World of Warcraft"
+
+  # Patterns to exclude from sync (supports * wildcard)
+  exclude:
+    - "Cache"
+    - "Logs"
+    - "*.log"
+    - "GPUCache"
+
+backup:
+  # S3 bucket name
+  # Override: AZERSYNC_S3_BUCKET
+  bucket: "my-wow-backups"
+
+  # S3 key prefix (folder within bucket)
+  # Override: AZERSYNC_S3_PREFIX
+  prefix: "azersync-backups/"
+
+  # AWS region
+  # Override: AZERSYNC_S3_REGION or AWS_REGION
+  region: "eu-west-1"
+
+  # Directories to include in S3 backups (relative to source)
+  # These are the important ones — addons config, UI settings, screenshots
+  directories:
+    - "WTF"
+    - "Interface/AddOns"
+    - "Screenshots"
+
+schedule:
+  # Cron expression for periodic backups
+  # Override: AZERSYNC_CRON
+  # Format: sec min hour day_of_month month day_of_week year
+  # Examples:
+  #   "0 0 2 * * * *"  = Daily at 2:00 AM
+  #   "0 0 */6 * * * *" = Every 6 hours
+  #   "0 30 1 * * Mon *" = Every Monday at 1:30 AM
+  cron: "0 0 2 * * * *"
+
+# ---
+# Windows example paths:
+#   source: "D:/Games/World of Warcraft"
+#   destination: "E:/WoW-Backup/World of Warcraft"
+#
+# Environment variable overrides:
+#   AZERSYNC_SOURCE=/path/to/source
+#   AZERSYNC_DESTINATION=/path/to/dest
+#   AZERSYNC_S3_BUCKET=my-bucket
+#   AZERSYNC_S3_PREFIX=prefix/
+#   AZERSYNC_S3_REGION=us-east-1
+#   AZERSYNC_CRON="0 0 3 * * * *"
+#   AWS_REGION=eu-west-1 (fallback for region)
